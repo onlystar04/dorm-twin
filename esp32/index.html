@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESP32 디지털 트윈</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101820;color:#e5f3ff;font:16px system-ui}
+main{max-width:1020px;margin:auto;padding:24px}h1{font-size:2rem;margin:0 0 16px}
+form,.panel{background:#192632;border:1px solid #375064;border-radius:12px;padding:16px}
+form{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:16px}
+label{display:grid;gap:6px}input,button{font:inherit;padding:8px;border-radius:6px;border:1px solid #52718a}
+button{background:#8ee2d7;color:#112624;cursor:pointer}input{max-width:100%;background:#101820;color:inherit}
+#host{width:290px}#status{display:block;margin:0 0 16px;color:#9de7df}
+.scenes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:16px}
+h2{font-size:1.1rem;margin:0 0 12px}.scene{height:250px}.readout{min-height:1.5em;display:block;margin-top:12px}
+#position{width:100%;padding:0;accent-color:#8ee2d7}#swatch{display:inline-block;width:1em;height:1em;border:1px solid white;border-radius:3px;vertical-align:middle}
+</style>
+<main>
+  <h1>ESP32 디지털 트윈</h1>
+  <form id="connection">
+    <label>EMQX Serverless 호스트<input id="host" required placeholder="배포 주소.emqxsl.com" spellcheck="false"></label>
+    <label>MQTT 사용자<input id="username" required autocomplete="username"></label>
+    <label>MQTT 비밀번호<input id="password" type="password" required autocomplete="current-password"></label>
+    <button>연결</button>
+  </form>
+  <output id="status" aria-live="polite">EMQX Cloud 연결 대기</output>
+  <div class="scenes">
+    <section class="panel">
+      <h2>ESP32 → 트윈 자세</h2><div id="pose" class="scene"></div>
+      <output id="angles" class="readout">센서 데이터 대기</output>
+    </section>
+    <section class="panel">
+      <h2>트윈 위치 → ESP32 LED</h2><div id="control" class="scene"></div>
+      <label>좌우 위치<input id="position" type="range" min="0" max="100" value="0" disabled></label>
+      <span id="swatch"></span> <output id="color"></output>
+    </section>
+  </div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+<script type="module" src="./twin.js"></script>
+</html>
