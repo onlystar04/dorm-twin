@@ -127,6 +127,14 @@ const 토픽 = (id) => `khu/pcomp/${id}/sensor`;
 const $ = (id) => document.getElementById(id);
 const load = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+// 바로가기 파일에서 주소#pw=비밀번호 로 열면: 이 기기에 저장하고 주소창에서는 바로 지움 (GitHub에는 비밀번호 없음)
+(function () {
+  var h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('pw')) {
+    save('twin_cloudPass', h.get('pw')); save('twin_broker', 'cloud');
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+})();
 
 $('idInput').value = load('khu_pcomp_id');
 $('brokerKind').value = TEST_BROKER ? 'public' : (load('twin_broker') || 'cloud');   // 기본은 내 클라우드
