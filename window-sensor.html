@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>창문 센서 (공기계)</title>
+<style>
+  :root { --bg:#1d1f23; --card:#26292f; --line:#3a3d44; --text:#f1efe9; --muted:#a9a59c;
+          --ok:#5fbf7f; --warn:#e8b84a; --bad:#e0645a; --accent:#6c9ee0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+    font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif; }
+  main { max-width:480px; margin:0 auto; padding:16px; }
+  h1 { font-size:18px; margin:4px 0 2px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; }
+  .state { font-size:44px; font-weight:800; text-align:center; padding:18px 0 6px; }
+  .angle { text-align:center; color:var(--muted); font-size:15px; }
+  .pill { font-size:12px; font-weight:700; padding:3px 9px; border-radius:999px; background:#3a3d44; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  .row { display:flex; justify-content:space-between; padding:7px 0; border-top:1px solid var(--line); font-size:14px; }
+  .row:first-child { border-top:0; }
+  button { width:100%; background:#33373f; color:var(--text); border:1px solid var(--line); border-radius:10px;
+    padding:13px 8px; font-size:15px; font-weight:600; margin-top:8px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  .hint { color:var(--muted); font-size:12px; margin-top:8px; line-height:1.5; }
+  input[type=range] { width:100%; }
+  input[type=text] { width:100%; background:#15171a; color:var(--text); border:1px solid var(--line);
+    border-radius:8px; padding:9px 10px; font-size:14px; margin-top:4px; }
+  #startBox { display:none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>창문 센서 · 공기계</h1>
+  <div class="sub">이 폰을 창짝에 붙여 두면, 기울기가 바뀔 때 트윈에 바로 알려요.
+    MQTT <span id="conn" class="pill bad">연결 안 됨</span></div>
+
+  <div class="card">
+    <div id="state" class="state">-</div>
+    <div id="angle" class="angle">기울기 - °</div>
+  </div>
+
+  <div class="card" id="startBox">
+    <button class="primary" id="btnStart">센서 시작 (한 번만 누르면 돼요)</button>
+    <div class="hint">이 폰은 센서를 쓰려면 한 번 눌러서 허락해야 해요.</div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span>내 ID</span><span id="idTxt">-</span></div>
+    <div class="row"><span>센서</span><span id="sensorTxt" class="warn">기다리는 중</span></div>
+    <div class="row"><span>화면 켜짐 유지</span><span id="wakeTxt" class="warn">-</span></div>
+    <div class="row"><span>마지막 전송</span><span id="sentTxt">-</span></div>
+    <button id="btnZero">지금 상태를 "닫힘"으로 저장</button>
+    <div class="hint">창문을 꼭 닫은 상태에서 한 번 눌러 주세요. 처음 열면 자동으로 3초 동안 닫힘 기준을 잡아요.</div>
+  </div>
+
+  <div class="card">
+    <div class="row"><span>열림으로 보는 각도</span><span id="thTxt">6°</span></div>
+    <input type="range" id="th" min="3" max="20" step="1" value="6">
+    <div class="hint">닫힘 기준에서 이 각도 이상 기울어진 채 1.5초가 지나면 "열림"이에요.
+      값이 자꾸 흔들리면 숫자를 올리고, 조금 열어도 안 잡히면 내려 주세요.</div>
+  </div>
+
+  <div class="card">
+    <details id="settings">
+      <summary class="hint" style="margin:0">ID 바꾸기</summary>
+      <input type="text" id="idInput" placeholder="예: 0415">
+      <button id="btnSave">저장하고 다시 연결</button>
+    </details>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.15.2/dist/mqtt.min.js"></script>
+<script>
+/* ===============================
+   설정 (트윈·제어판과 같은 규칙)
+   토픽   khu/pcomp/{ID}/sensor
+   메시지 {"window":1, "window_angle":12.3, "src":"phone", "t":보낸 시각}
+   =============================== */
+const BROKER = new URLSearchParams(location.search).get('broker') || 'wss://broker.emqx.io:8084/mqtt';
+const 토픽 = (id) => `khu/pcomp/${id}/sensor`;
+const HOLD_MS = 1500;      // 이만큼 계속 기울어져 있어야 상태를 바꿈 (흔들림 무시)
+const CLOSE_MARGIN = 3;    // 닫힘으로 돌아올 때는 (열림 각도 - 3°) 아래로 내려와야 함
+const HEARTBEAT_MS = 30000;
+
+const $ = (id) => document.getElementById(id);
+const load = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+
+// ID: 주소의 ?id=0415 > 저장된 값
+const urlId = new URLSearchParams(location.search).get('id');
+if (urlId) save('khu_pcomp_id', urlId.trim());
+let myId = load('khu_pcomp_id');
+$('idInput').value = myId;
+$('idTxt').textContent = myId || '없음';
+
+let openDeg = Number(load('win_open_deg')) || 6;
+$('th').value = openDeg; $('thTxt').textContent = openDeg + '°';
+$('th').oninput = (e) => { openDeg = Number(e.target.value); $('thTxt').textContent = openDeg + '°'; save('win_open_deg', openDeg); };
+
+/* ---------- MQTT ---------- */
+let client = null;
+function setConn(t, c) { $('conn').textContent = t; $('conn').className = 'pill ' + c; }
+function connect() {
+  if (!myId) { setConn('ID 필요', 'warn'); $('settings').open = true; return; }
+  if (client) client.end(true);
+  client = mqtt.connect(BROKER, { clientId: 'phone-' + myId + '-' + Math.random().toString(16).slice(2, 8),
+    reconnectPeriod: 2000, connectTimeout: 8000 });
+  setConn('연결 중…', 'warn');
+  client.on('connect', () => { setConn('연결됨', 'ok'); sendState(true); });
+  client.on('reconnect', () => setConn('다시 연결 중…', 'warn'));
+  client.on('close', () => setConn('연결 끊김', 'bad'));
+  client.on('error', (e) => setConn('오류', 'bad'));
+}
+$('btnSave').onclick = () => {
+  myId = $('idInput').value.trim(); save('khu_pcomp_id', myId);
+  $('idTxt').textContent = myId || '없음'; connect();
+};
+
+/* ---------- 기울기 계산 ----------
+   중력 방향(가속도계)을 부드럽게 걸러서, "닫힘일 때의 중력 방향"과의 각도 차이를 잰다.
+   폰을 세로·가로 어느 방향으로 붙여도 똑같이 동작함. */
+let g = null;                 // 걸러진 현재 중력 벡터
+let base = null;              // 닫힘 기준 중력 벡터
+try { base = JSON.parse(load('win_base') || 'null'); } catch (e) {}
+let lastEvent = 0, angle = 0;
+let isOpen = false, candidate = null, candidateSince = 0;
+let lastSentAngle = -99, lastSentAt = 0;
+let zeroing = null;           // 기준 잡는 중일 때 모아 두는 값
+
+function angleBetween(a, b) {
+  const dot = a[0]*b[0] + a[1]*b[1] + a[2]*b[2];
+  const la = Math.hypot(...a), lb = Math.hypot(...b);
+  if (!la || !lb) return 0;
+  return Math.acos(Math.max(-1, Math.min(1, dot / (la * lb)))) * 180 / Math.PI;
+}
+
+function startZero(ms = 3000) {
+  zeroing = { sum: [0, 0, 0], n: 0, until: Date.now() + ms };
+  $('state').textContent = '기준 잡는 중…'; $('state').className = 'state warn';
+}
+$('btnZero').onclick = () => { wake(); startZero(2000); };
+
+function onMotion(e) {
+  const a = e.accelerationIncludingGravity;
+  if (!a || a.x == null) return;
+  const v = [a.x, a.y, a.z];
+  g = g ? g.map((p, i) => p * 0.85 + v[i] * 0.15) : v;   // 손떨림·진동을 걸러냄
+  lastEvent = Date.now();
+
+  if (zeroing) {
+    zeroing.sum = zeroing.sum.map((s, i) => s + g[i]); zeroing.n++;
+    if (Date.now() >= zeroing.until && zeroing.n > 5) {
+      base = zeroing.sum.map((s) => s / zeroing.n);
+      save('win_base', JSON.stringify(base));
+      zeroing = null; isOpen = false; candidate = null;
+      sendState(true);
+    }
+    return;
+  }
+  if (!base) { startZero(); return; }
+  angle = angleBetween(g, base);
+  judge();
+}
+
+function judge() {
+  const now = Date.now();
+  const want = isOpen ? angle > openDeg - CLOSE_MARGIN : angle >= openDeg;   // 열림/닫힘 기준을 다르게 둬서 깜빡임 방지
+  if (want !== isOpen) {
+    if (candidate !== want) { candidate = want; candidateSince = now; }
+    else if (now - candidateSince >= HOLD_MS) { isOpen = want; candidate = null; sendState(true); }
+  } else candidate = null;
+
+  // 화면
+  $('state').textContent = isOpen ? '열림' : '닫힘';
+  $('state').className = 'state ' + (isOpen ? 'bad' : 'ok');
+  $('angle').textContent = `기울기 ${angle.toFixed(1)}° (열림 기준 ${openDeg}°)`;
+
+  // 트윈이 실제 각도로 창을 움직이도록, 각도가 1° 넘게 바뀌면 0.5초 간격으로 보냄
+  if (Math.abs(angle - lastSentAngle) >= 1 && now - lastSentAt >= 500) sendState(false);
+}
+
+function sendState(force) {
+  if (!client || !client.connected || !base) return;
+  const msg = { window: isOpen ? 1 : 0, window_angle: Math.round(angle * 10) / 10, src: 'phone', t: Date.now() };
+  client.publish(토픽(myId), JSON.stringify(msg), { retain: true });   // retain: 트윈을 새로 열어도 마지막 상태가 바로 보임
+  lastSentAngle = angle; lastSentAt = Date.now();
+  $('sentTxt').textContent = new Date().toLocaleTimeString('ko-KR') + (force ? ' (상태)' : '');
+}
+setInterval(() => sendState(true), HEARTBEAT_MS);   // 30초마다 "살아 있어요" 신호
+
+/* ---------- 센서 시작 (안드로이드는 자동, 아이폰은 버튼 한 번) ---------- */
+function startSensor() {
+  window.addEventListener('devicemotion', onMotion);
+  setTimeout(() => {
+    if (!lastEvent) { $('sensorTxt').textContent = '센서 없음 (폰에서 열어 주세요)'; $('sensorTxt').className = 'bad'; }
+  }, 3000);
+}
+setInterval(() => {
+  if (lastEvent && Date.now() - lastEvent < 2000) { $('sensorTxt').textContent = '작동 중'; $('sensorTxt').className = 'ok'; }
+}, 1000);
+
+// 우선 바로 시작해 보고(안드로이드는 대부분 바로 됨),
+// 2초 안에 센서 값이 안 오면 "허락" 버튼을 보여 줌 (아이폰·일부 크롬)
+startSensor();
+if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+  DeviceMotionEvent.requestPermission().catch(() => {});
+  setTimeout(() => { if (!lastEvent) $('startBox').style.display = 'block'; }, 2000);
+  $('btnStart').onclick = async () => {
+    try { await DeviceMotionEvent.requestPermission(); } catch (e) {}
+    $('startBox').style.display = 'none';
+    wake();
+  };
+}
+
+/* ---------- 화면 꺼짐 막기 ---------- */
+let wakeLock = null;
+async function wake() {
+  try {
+    if (!('wakeLock' in navigator)) { $('wakeTxt').textContent = '지원 안 됨 (설정에서 켜 두기)'; return; }
+    if (wakeLock) return;
+    wakeLock = await navigator.wakeLock.request('screen');
+    $('wakeTxt').textContent = '켜짐'; $('wakeTxt').className = 'ok';
+    wakeLock.addEventListener('release', () => { wakeLock = null; $('wakeTxt').textContent = '꺼짐'; $('wakeTxt').className = 'warn'; });
+  } catch (e) { $('wakeTxt').textContent = '화면을 한 번 터치해 주세요'; $('wakeTxt').className = 'warn'; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { wake(); if (!client || !client.connected) connect(); } });
+document.addEventListener('click', wake);
+wake();
+connect();
+
+window.sensor = { onMotion, state: () => ({ isOpen, angle, base, openDeg }) };   // 테스트용
+</script>
+</body>
+</html>

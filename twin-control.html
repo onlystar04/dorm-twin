@@ -109,16 +109,13 @@
    토픽    khu/pcomp/{내 ID}/sensor
    메시지  {"window": 1, "trash": 85, "t": 보낸 시각(ms)}  · 빠진 키는 트윈에서 이전 값 유지
    =============================== */
-const PUBLIC_BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const PUBLIC_BROKER = new URLSearchParams(location.search).get('broker') || 'wss://broker.emqx.io:8084/mqtt';
 const 토픽 = (id) => `khu/pcomp/${id}/sensor`;
 
 const $ = (id) => document.getElementById(id);
 const load = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
 const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
-// 주소에 ?id=1234 가 붙어 있으면 그 ID를 바로 씀 (QR코드로 폰에서 열 때 편함)
-const urlId = new URLSearchParams(location.search).get('id');
-if (urlId) save('khu_pcomp_id', urlId.trim());
 $('idInput').value = load('khu_pcomp_id');
 $('brokerKind').value = load('twin_broker') || 'public';
 $('cloudUrl').value = load('twin_cloudUrl');

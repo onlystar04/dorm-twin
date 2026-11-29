@@ -63,6 +63,9 @@
   <div class="row"><span>앞쪽 벽 반투명</span>
     <label class="switch"><input type="checkbox" id="frontWallChk" checked> <span class="hint">방 안 보기</span></label>
   </div>
+  <div class="row"><span class="hint">창문 센서 (공기계)</span><span id="srcPhone" class="hint">신호 없음</span></div>
+  <div class="row"><span class="hint">쓰레기 센서 (ESP32)</span><span id="srcEsp" class="hint">신호 없음</span></div>
+  <div class="row"><span class="hint">뚜껑 각도 (지금 / 마지막 최대)</span><span id="lidTxt" class="hint">-</span></div>
   <div class="row"><span class="hint">마지막 업데이트</span><span id="updated" class="hint">-</span></div>
   <div class="row"><span class="hint">지연 (보낸 시각 → 받은 시각)</span><span id="latency" class="hint">- ms</span></div>
 
@@ -130,7 +133,7 @@ const FRONT_WALL = { inZ: 0.84, thick: 0.14, fromX: -1.0, toX: 0.98 };   // 원�
 
 // 창문: 앞벽에 뚫린 구멍에 끼움. 실제 창문 위치에 맞게 x, y를 바꾸면 됨 (오른쪽 +, 왼쪽 -)
 // paneW = 창 폭의 절반, paneH = 창 전체 높이
-const WINDOW = { x: 0.0, y: 0.08, paneW: 0.16, paneH: 0.46 };   // 실제 창이 세로로 긴 오르내리창이라 폭은 좁고 높이는 길게
+const WINDOW = { x: 0.0, y: 0.08, paneW: 0.16, paneH: 0.46 };   // 실제 창이 세로로 길어서 폭은 좁고 높이는 길게
 
 // 쓰레기통: 책상 옆 회색 통 위치 (모델 좌표)
 const TRASH = { x: -0.61, z: 0.42, floorY: -0.475, radius: 0.06, height: 0.14 };
@@ -239,7 +242,7 @@ scene.add(windowGroup);
 const W = WINDOW.paneW * 2, H = WINDOW.paneH;
 const sky = new THREE.Mesh(new THREE.PlaneGeometry(W, H),
   new THREE.MeshBasicMaterial({ color: 0x9cc7e8 }));
-sky.position.z = -FRONT_WALL.thick / 2;   // 벽 두께 가운데에 하늘을 둠
+sky.position.z = -FRONT_WALL.thick - 0.12;   // 벽 바깥쪽에 하늘을 둠 (창이 바깥으로 기울 자리 확보)
 windowGroup.add(sky);
 
 const frameMat = new THREE.MeshStandardMaterial({ color: 0xf4f1ea });  // 열리면 빨간색으로 바뀜
@@ -252,7 +255,7 @@ const frame = new THREE.Group();
 });
 windowGroup.add(frame);
 
-// 오르내리창: 위아래 두 짝. 아래 짝이 위로 올라가며 열림 (실제 기숙사 창과 같음)
+// 위아래 두 짝. 아래 짝이 아래쪽을 축으로 바깥쪽으로 기울며 열림 (실제 기숙사 창과 같음)
 const PW = W, PH = H / 2;   // 창짝 하나의 폭·높이
 function makePane() {
   const g = new THREE.Group();
@@ -271,10 +274,14 @@ function makePane() {
 }
 const fixedPane = makePane();   // 위쪽 고정 창짝
 fixedPane.position.set(0, PH / 2, 0.006);
-const movingPane = makePane();  // 아래쪽 창짝 → 열면 위로 올라감
-const CLOSED_Y = -PH / 2, OPEN_Y = PH / 2;
-movingPane.position.set(0, CLOSED_Y, 0.014);
-windowGroup.add(fixedPane, movingPane);
+const movingPane = makePane();  // 아래쪽 창짝 → 열면 바깥쪽으로 기울어짐
+const hinge = new THREE.Group();  // 창짝 아래 모서리 = 회전축
+hinge.position.set(0, -PH, 0.014);
+movingPane.position.set(0, PH / 2, 0);
+hinge.add(movingPane);
+const CLOSED_TILT = 0, OPEN_TILT = THREE.MathUtils.degToRad(-25);  // 각도 정보가 없을 때(제어판) 열림 모습
+const MAX_TILT_DEG = 45;   // 센서 각도를 화면에 그릴 때 최대값
+windowGroup.add(fixedPane, hinge);
 
 /* --- 쓰레기통 높이 표시 (반투명 통 + 차오르는 기둥) --- */
 const trashGroup = new THREE.Group();
@@ -325,8 +332,9 @@ trashLabel.position.set(TRASH.x, TRASH.floorY + TRASH.height + 0.1, TRASH.z);
 /* ===============================
    3. 상태와 화면 갱신
    =============================== */
-const state = { windowOpen: false, openedAt: null, trash: 30, updated: null, away: false };
-let targetPaneY = CLOSED_Y;
+const state = { windowOpen: false, openedAt: null, trash: 30, updated: null, away: false,
+  windowAngle: null, lidAngle: null, lidPeak: null, seen: { phone: 0, esp32: 0 } };
+let targetTilt = CLOSED_TILT;
 
 function trashColor(p) {
   if (p >= TRASH_FULL) return 0xe0645a;
@@ -335,7 +343,10 @@ function trashColor(p) {
 }
 
 function render3D() {
-  targetPaneY = state.windowOpen ? OPEN_Y : CLOSED_Y;
+  // 센서가 보낸 실제 각도가 있으면 그대로, 없으면 열림/닫힘 모양만
+  targetTilt = state.windowAngle != null
+    ? -THREE.MathUtils.degToRad(Math.min(MAX_TILT_DEG, state.windowAngle))
+    : (state.windowOpen ? OPEN_TILT : CLOSED_TILT);
   const h = Math.max(0.002, TRASH.height * state.trash / 100);
   fill.scale.y = h;
   fill.position.y = h / 2;
@@ -352,7 +363,7 @@ function minutesSince(t) { return t ? Math.floor((Date.now() - t) / 60000) : 0; 
 function renderPanel() {
   const winTxt = document.getElementById('winTxt');
   if (state.windowOpen) {
-    winTxt.textContent = `열림 · ${minutesSince(state.openedAt)}분째`;
+    winTxt.textContent = `열림 · ${minutesSince(state.openedAt)}분째` + (state.windowAngle != null ? ` · ${state.windowAngle}°` : '');
     winTxt.className = 'val bad';
   } else {
     winTxt.textContent = '닫힘';
@@ -366,6 +377,12 @@ function renderPanel() {
   document.getElementById('updated').textContent =
     state.updated ? new Date(state.updated).toLocaleTimeString('ko-KR') : '-';
   document.getElementById('awayTxt').textContent = state.away ? '켜짐' : '꺼짐';
+  const seenTxt = (t) => !t ? ['신호 없음', 'hint'] : (Date.now() - t < 90000 ? ['작동 중 · ' + new Date(t).toLocaleTimeString('ko-KR'), 'ok'] : ['끊긴 듯 · ' + new Date(t).toLocaleTimeString('ko-KR'), 'warn']);
+  [['srcPhone', state.seen.phone], ['srcEsp', state.seen.esp32]].forEach(([id, t]) => {
+    const [txt, cls] = seenTxt(t); const el = document.getElementById(id); el.textContent = txt; el.className = cls;
+  });
+  document.getElementById('lidTxt').textContent =
+    (state.lidAngle != null ? state.lidAngle + '°' : '-') + ' / ' + (state.lidPeak != null ? state.lidPeak + '°' : '-');
 
   // 알림: 외출 모드인데 창문이 열려 있거나, 쓰레기가 가득 찼을 때
   const msgs = [];
@@ -398,7 +415,7 @@ function onTrash(level) {
            window = 창문 (1 열림 / 0 닫힘) · trash = 쓰레기 높이(%) · t = 보낸 시각(ms, 지연 계산용)
            빠진 키는 이전 값 유지 → 창문만 보내도, 쓰레기만 보내도 됨
    =============================== */
-const PUBLIC_BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const PUBLIC_BROKER = new URLSearchParams(location.search).get('broker') || 'wss://broker.emqx.io:8084/mqtt';
 const 토픽 = (id) => `khu/pcomp/${id}/sensor`;
 
 let client = null, myId = '';
@@ -445,8 +462,15 @@ function connect() {
   client.on('message', (topic, payload) => {
     let d;
     try { d = JSON.parse(payload.toString()); } catch (e) { return; }
+    if (d.src === 'phone' || d.src === 'esp32') state.seen[d.src] = Date.now();
+    if ('window_angle' in d) state.windowAngle = Number(d.window_angle);
+    else if ('window' in d) state.windowAngle = null;            // 제어판처럼 각도 없이 오면 모양만
+    if ('lid_angle' in d) state.lidAngle = Number(d.lid_angle);
+    if ('lid_peak' in d) state.lidPeak = Number(d.lid_peak);
     if ('window' in d) onWindow(Number(d.window) === 1 || d.window === true);
     if ('trash' in d) onTrash(Number(d.trash));
+    if (!('window' in d) && !('trash' in d)) update();             // 각도만 온 실시간 신호
+    else renderPanel();
     if (d.t) $('latency').textContent = (Date.now() - d.t) + ' ms';
   });
 }
@@ -454,7 +478,7 @@ function connect() {
 // 테스트 버튼: 연결돼 있으면 MQTT로 보내서 왕복 확인, 아니면 화면만 변경
 function send(data) {
   if (client && client.connected) client.publish(토픽(myId), JSON.stringify({ ...data, t: Date.now() }));
-  else { if ('window' in data) onWindow(data.window === 1); if ('trash' in data) onTrash(data.trash); }
+  else { if ('window' in data) { state.windowAngle = null; onWindow(data.window === 1); } if ('trash' in data) onTrash(data.trash); }
 }
 
 $('btnConnect').onclick = connect;
@@ -467,13 +491,13 @@ $('away').onchange = (e) => { state.away = e.target.checked; renderPanel(); };
 
 if ($('idInput').value) connect();
 update();
-setInterval(renderPanel, 30000);   // "n분째" 숫자 갱신
+setInterval(renderPanel, 10000);   // "n분째"·센서 상태 갱신
 
 /* ===============================
-   5. 매 프레임 그리기 (창짝은 부드럽게 미끄러짐)
+   5. 매 프레임 그리기 (창짝은 부드럽게 기울어짐)
    =============================== */
 function loop() {
-  movingPane.position.y += (targetPaneY - movingPane.position.y) * 0.15;
+  hinge.rotation.x += (targetTilt - hinge.rotation.x) * 0.15;
   controls.update();
   renderer.render(scene, camera);
   requestAnimationFrame(loop);
