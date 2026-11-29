@@ -25,7 +25,7 @@
   button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
   .hint { color:var(--muted); font-size:12px; margin-top:8px; line-height:1.5; }
   input[type=range] { width:100%; }
-  input[type=text] { width:100%; background:#15171a; color:var(--text); border:1px solid var(--line);
+  input[type=text], input[type=password], select { width:100%; background:#15171a; color:var(--text); border:1px solid var(--line);
     border-radius:8px; padding:9px 10px; font-size:14px; margin-top:4px; }
   #startBox { display:none; }
 </style>
@@ -64,9 +64,21 @@
 
   <div class="card">
     <details id="settings">
-      <summary class="hint" style="margin:0">ID 바꾸기</summary>
+      <summary class="hint" style="margin:0">ID · 서버 설정</summary>
+      <div class="hint">내 ID (트윈과 같게)</div>
       <input type="text" id="idInput" placeholder="예: 0415">
+      <div class="hint">서버</div>
+      <select id="brokerKind">
+        <option value="cloud">내 클라우드 (EMQX Serverless) · 추천</option>
+        <option value="public">공개 브로커 (broker.emqx.io, 시험용)</option>
+      </select>
+      <div id="cloudBox">
+        <div class="hint">클라우드 주소</div><input type="text" id="cloudUrl">
+        <div class="hint">사용자 이름</div><input type="text" id="cloudUser">
+        <div class="hint">비밀번호 (이 폰에만 저장돼요)</div><input type="password" id="cloudPass">
+      </div>
       <button id="btnSave">저장하고 다시 연결</button>
+      <div class="hint">트윈 페이지와 같은 서버를 골라야 값이 전달돼요.</div>
     </details>
   </div>
 </main>
@@ -78,7 +90,18 @@
    토픽   khu/pcomp/{ID}/sensor
    메시지 {"window":1, "window_angle":12.3, "src":"phone", "t":보낸 시각}
    =============================== */
-const BROKER = new URLSearchParams(location.search).get('broker') || 'wss://broker.emqx.io:8084/mqtt';
+const TEST_BROKER = new URLSearchParams(location.search).get('broker');   // 시험용: ?broker=ws://...
+const PUBLIC_BROKER = TEST_BROKER || 'wss://broker.emqx.io:8084/mqtt';
+// 내 EMQX Cloud (Serverless). 비밀번호는 코드에 안 넣고 이 폰에서 한 번만 입력
+const CLOUD_URL = 'wss://g11791ff.ala.asia-southeast1.emqxsl.com:8084/mqtt';
+const CLOUD_USER = 'esp32_mpu6050';
+function fixCloudUrl(u) {
+  u = (u || '').trim();
+  if (!u) return CLOUD_URL;
+  if (/^wss?:\/\//.test(u)) return u;
+  const host = u.replace(/^[a-z]+:\/\//i, '').split('/')[0].split(':')[0];
+  return 'wss://' + host + ':8084/mqtt';
+}
 const 토픽 = (id) => `khu/pcomp/${id}/sensor`;
 const HOLD_MS = 1500;      // 이만큼 계속 기울어져 있어야 상태를 바꿈 (흔들림 무시)
 const CLOSE_MARGIN = 3;    // 닫힘으로 돌아올 때는 (열림 각도 - 3°) 아래로 내려와야 함
@@ -94,27 +117,41 @@ if (urlId) save('khu_pcomp_id', urlId.trim());
 let myId = load('khu_pcomp_id');
 $('idInput').value = myId;
 $('idTxt').textContent = myId || '없음';
+$('brokerKind').value = TEST_BROKER ? 'public' : (load('twin_broker') || 'cloud');
+$('cloudUrl').value = fixCloudUrl(load('twin_cloudUrl'));
+$('cloudUser').value = load('twin_cloudUser') || CLOUD_USER;
+$('cloudPass').value = load('twin_cloudPass');
+const showCloud = () => { $('cloudBox').style.display = $('brokerKind').value === 'cloud' ? 'block' : 'none'; };
+showCloud(); $('brokerKind').onchange = showCloud;
 
 let openDeg = Number(load('win_open_deg')) || 6;
 $('th').value = openDeg; $('thTxt').textContent = openDeg + '°';
 $('th').oninput = (e) => { openDeg = Number(e.target.value); $('thTxt').textContent = openDeg + '°'; save('win_open_deg', openDeg); };
 
 /* ---------- MQTT ---------- */
+let authBad = false;
 let client = null;
 function setConn(t, c) { $('conn').textContent = t; $('conn').className = 'pill ' + c; }
 function connect() {
   if (!myId) { setConn('ID 필요', 'warn'); $('settings').open = true; return; }
+  const cloud = $('brokerKind').value === 'cloud';
+  if (cloud && !$('cloudPass').value) { setConn('비밀번호 필요', 'warn'); $('settings').open = true; return; }
   if (client) client.end(true);
-  client = mqtt.connect(BROKER, { clientId: 'phone-' + myId + '-' + Math.random().toString(16).slice(2, 8),
-    reconnectPeriod: 2000, connectTimeout: 8000 });
+  const opts = { clientId: 'phone-' + myId + '-' + Math.random().toString(16).slice(2, 8),
+    reconnectPeriod: 2000, connectTimeout: 8000 };
+  if (cloud) { opts.username = $('cloudUser').value.trim(); opts.password = $('cloudPass').value; }
+  client = mqtt.connect(cloud ? $('cloudUrl').value : PUBLIC_BROKER, opts);
   setConn('연결 중…', 'warn');
-  client.on('connect', () => { setConn('연결됨', 'ok'); sendState(true); });
+  client.on('connect', () => { authBad = false; setConn('연결됨 (' + (cloud ? '클라우드' : '공개') + ')', 'ok'); $('settings').open = false; sendState(true); });
   client.on('reconnect', () => setConn('다시 연결 중…', 'warn'));
-  client.on('close', () => setConn('연결 끊김', 'bad'));
-  client.on('error', (e) => setConn('오류', 'bad'));
+  client.on('close', () => { if (!authBad) setConn('연결 끊김', 'bad'); });
+  client.on('error', (e) => { authBad = /auth|authori[sz]ed|bad user|password/i.test(e.message); setConn(authBad ? '비밀번호를 확인해 주세요' : '오류: ' + e.message, 'bad'); });
 }
 $('btnSave').onclick = () => {
   myId = $('idInput').value.trim(); save('khu_pcomp_id', myId);
+  $('cloudUrl').value = fixCloudUrl($('cloudUrl').value);
+  save('twin_broker', $('brokerKind').value); save('twin_cloudUrl', $('cloudUrl').value);
+  save('twin_cloudUser', $('cloudUser').value); save('twin_cloudPass', $('cloudPass').value);
   $('idTxt').textContent = myId || '없음'; connect();
 };
 

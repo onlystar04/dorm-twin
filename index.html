@@ -89,8 +89,8 @@
     <input type="text" id="idInput" placeholder="예: 1234">
     <label class="f">브로커</label>
     <select id="brokerKind" style="width:100%;background:#15171a;color:var(--text);border:1px solid var(--line);border-radius:6px;padding:6px">
-      <option value="public">공개 브로커 (broker.emqx.io, 계정 없음)</option>
-      <option value="cloud">클라우드 (EMQX Serverless, 계정 필요)</option>
+      <option value="cloud">내 클라우드 (EMQX Serverless) · 추천</option>
+      <option value="public">공개 브로커 (broker.emqx.io, 시험용)</option>
     </select>
     <div id="cloudBox" style="display:none">
       <label class="f">클라우드 주소 (wss://…:8084/mqtt)</label>
@@ -415,9 +415,22 @@ function onTrash(level) {
            window = 창문 (1 열림 / 0 닫힘) · trash = 쓰레기 높이(%) · t = 보낸 시각(ms, 지연 계산용)
            빠진 키는 이전 값 유지 → 창문만 보내도, 쓰레기만 보내도 됨
    =============================== */
-const PUBLIC_BROKER = new URLSearchParams(location.search).get('broker') || 'wss://broker.emqx.io:8084/mqtt';
+const TEST_BROKER = new URLSearchParams(location.search).get('broker');   // 시험용: ?broker=ws://... 이면 그 브로커로
+const PUBLIC_BROKER = TEST_BROKER || 'wss://broker.emqx.io:8084/mqtt';
+// 내 EMQX Cloud (Serverless). 주소·사용자 이름은 미리 채워 두고, 비밀번호는 각 기기에서 한 번만 입력 (공개 저장소라 코드에 안 넣음)
+const CLOUD_URL = 'wss://g11791ff.ala.asia-southeast1.emqxsl.com:8084/mqtt';
+const CLOUD_USER = 'esp32_mpu6050';
+// 호스트만 넣어도 wss://호스트:8084/mqtt 로 고쳐서 씀
+function fixCloudUrl(u) {
+  u = (u || '').trim();
+  if (!u) return CLOUD_URL;
+  if (/^wss?:\/\//.test(u)) return u;
+  const host = u.replace(/^[a-z]+:\/\//i, '').split('/')[0].split(':')[0];
+  return 'wss://' + host + ':8084/mqtt';
+}
 const 토픽 = (id) => `khu/pcomp/${id}/sensor`;
 
+let authBad = false;
 let client = null, myId = '';
 const $ = (id) => document.getElementById(id);
 const load = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
@@ -428,9 +441,10 @@ const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 const urlId = new URLSearchParams(location.search).get('id');
 if (urlId) save('khu_pcomp_id', urlId.trim());
 $('idInput').value = load('khu_pcomp_id');
-$('brokerKind').value = load('twin_broker') || 'public';
-$('cloudUrl').value = load('twin_cloudUrl');
-$('cloudUser').value = load('twin_cloudUser');
+$('brokerKind').value = TEST_BROKER ? 'public' : (load('twin_broker') || 'cloud');   // 기본은 내 클라우드
+$('cloudUrl').value = fixCloudUrl(load('twin_cloudUrl'));
+$('cloudUser').value = load('twin_cloudUser') || CLOUD_USER;
+$('cloudPass').value = load('twin_cloudPass');
 $('cloudBox').style.display = $('brokerKind').value === 'cloud' ? 'block' : 'none';
 $('brokerKind').onchange = () => { $('cloudBox').style.display = $('brokerKind').value === 'cloud' ? 'block' : 'none'; };
 
@@ -440,9 +454,12 @@ function connect() {
   myId = $('idInput').value.trim();
   if (!myId) { setConn('ID를 넣어주세요', 'warn'); $('settings').open = true; return; }
   const cloud = $('brokerKind').value === 'cloud';
-  const url = cloud ? $('cloudUrl').value.trim() : PUBLIC_BROKER;
+  if (cloud) $('cloudUrl').value = fixCloudUrl($('cloudUrl').value);
+  const url = cloud ? $('cloudUrl').value : PUBLIC_BROKER;
   save('khu_pcomp_id', myId); save('twin_broker', $('brokerKind').value);
   save('twin_cloudUrl', $('cloudUrl').value); save('twin_cloudUser', $('cloudUser').value);
+  save('twin_cloudPass', $('cloudPass').value);   // 이 브라우저에만 저장 → 다음부터 자동 연결
+  if (cloud && !$('cloudPass').value) { setConn('클라우드 비밀번호를 넣고 연결을 눌러 주세요', 'warn'); $('settings').open = true; return; }
   $('topicTxt').textContent = '구독 토픽: ' + 토픽(myId);
   if (client) client.end(true);
 
@@ -451,13 +468,13 @@ function connect() {
   client = mqtt.connect(url, opts);
   setConn('연결 중…', 'warn');
 
-  client.on('connect', () => {
+  client.on('connect', () => { authBad = false;
     setConn('연결됨 (' + (cloud ? '클라우드' : '공개') + ')', 'ok');
     client.subscribe(토픽(myId));
   });
   client.on('reconnect', () => setConn('다시 연결 중…', 'warn'));
-  client.on('close', () => setConn('연결 끊김', 'bad'));
-  client.on('error', (e) => setConn('오류: ' + e.message, 'bad'));
+  client.on('close', () => { if (!authBad) setConn('연결 끊김', 'bad'); });
+  client.on('error', (e) => { authBad = /auth|authori[sz]ed|bad user|password/i.test(e.message); setConn(authBad ? '비밀번호를 확인해 주세요' : '오류: ' + e.message, 'bad'); });
 
   client.on('message', (topic, payload) => {
     let d;
