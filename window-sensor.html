@@ -48,6 +48,7 @@
 
   <div class="card">
     <div class="row"><span>내 ID</span><span id="idTxt">-</span></div>
+    <div class="row"><span>서버 (트윈과 같아야 해요)</span><span id="serverTxt">-</span></div>
     <div class="row"><span>센서</span><span id="sensorTxt" class="warn">기다리는 중</span></div>
     <div class="row"><span>화면 켜짐 유지</span><span id="wakeTxt" class="warn">-</span></div>
     <div class="row"><span>마지막 전송</span><span id="sentTxt">-</span></div>
@@ -83,7 +84,7 @@
   </div>
 </main>
 
-<script src="https://cdn.jsdelivr.net/npm/mqtt@5.15.2/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@4.3.7/dist/mqtt.min.js"></script>
 <script>
 /* ===============================
    설정 (트윈·제어판과 같은 규칙)
@@ -135,6 +136,7 @@ function setConn(t, c) { $('conn').textContent = t; $('conn').className = 'pill 
 function connect() {
   if (!myId) { setConn('ID 필요', 'warn'); $('settings').open = true; return; }
   const cloud = $('brokerKind').value === 'cloud';
+  $('serverTxt').textContent = cloud ? '내 클라우드' : '공개 브로커';
   if (cloud && !$('cloudPass').value) { setConn('비밀번호 필요', 'warn'); $('settings').open = true; return; }
   if (client) client.end(true);
   const opts = { clientId: 'phone-' + myId + '-' + Math.random().toString(16).slice(2, 8),
