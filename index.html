@@ -255,7 +255,7 @@ const frame = new THREE.Group();
 });
 windowGroup.add(frame);
 
-// 위아래 두 짝. 아래 짝이 아래쪽을 축으로 바깥쪽으로 기울며 열림 (실제 기숙사 창과 같음)
+// 위아래 두 짝. 아래 짝은 위쪽 모서리가 축 → 열면 아래 끝이 바깥·위로 들리며 열림 (실제 기숙사 창과 같음)
 const PW = W, PH = H / 2;   // 창짝 하나의 폭·높이
 function makePane() {
   const g = new THREE.Group();
@@ -274,12 +274,12 @@ function makePane() {
 }
 const fixedPane = makePane();   // 위쪽 고정 창짝
 fixedPane.position.set(0, PH / 2, 0.006);
-const movingPane = makePane();  // 아래쪽 창짝 → 열면 바깥쪽으로 기울어짐
-const hinge = new THREE.Group();  // 창짝 아래 모서리 = 회전축
-hinge.position.set(0, -PH, 0.014);
-movingPane.position.set(0, PH / 2, 0);
+const movingPane = makePane();  // 아래쪽 창짝 → 열면 아래 끝이 바깥으로 들림
+const hinge = new THREE.Group();  // 아래 창짝의 위쪽 모서리(창 가운데) = 회전축
+hinge.position.set(0, 0, 0.014);
+movingPane.position.set(0, -PH / 2, 0);
 hinge.add(movingPane);
-const CLOSED_TILT = 0, OPEN_TILT = THREE.MathUtils.degToRad(-25);  // 각도 정보가 없을 때(제어판) 열림 모습
+const CLOSED_TILT = 0, OPEN_TILT = THREE.MathUtils.degToRad(25);  // 각도 정보가 없을 때(제어판) 열림 모습
 const MAX_TILT_DEG = 45;   // 센서 각도를 화면에 그릴 때 최대값
 windowGroup.add(fixedPane, hinge);
 
@@ -345,7 +345,7 @@ function trashColor(p) {
 function render3D() {
   // 센서가 보낸 실제 각도가 있으면 그대로, 없으면 열림/닫힘 모양만
   targetTilt = state.windowAngle != null
-    ? -THREE.MathUtils.degToRad(Math.min(MAX_TILT_DEG, state.windowAngle))
+    ? THREE.MathUtils.degToRad(Math.min(MAX_TILT_DEG, state.windowAngle))
     : (state.windowOpen ? OPEN_TILT : CLOSED_TILT);
   const h = Math.max(0.002, TRASH.height * state.trash / 100);
   fill.scale.y = h;
