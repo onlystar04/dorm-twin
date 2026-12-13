@@ -825,7 +825,7 @@ function startDemo() {
   handle(base() + '/status/window', { state: 'online' });
   handle(base() + '/status/trash', { state: 'online' });
   handle(base() + '/sensor/window', { window: 0, t: Date.now() });
-  handle(base() + '/sensor/trash', { level: pct >= 80 ? 4 : 0, trash: pct >= 80 ? 100 : 0, last_open: lastO ? lastO[0] : null, oldest: pct ? now - 26 * 3600 : null, calibrated: true, t: Date.now() });
+  handle(base() + '/sensor/trash', { src: 'phone', level: pct >= 80 ? 4 : 0, trash: pct >= 80 ? 100 : 0, last_open: lastO ? lastO[0] : null, oldest: pct ? now - 26 * 3600 : null, calibrated: true, t: Date.now() });
 }
 
 if (DEMO) startDemo();
