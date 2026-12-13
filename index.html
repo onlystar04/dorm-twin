@@ -584,7 +584,12 @@ function handle(topic, d) {
   const b = base() + '/';
   const sub = topic.startsWith(b) ? topic.slice(b.length) : topic;
   const fresh = (key) => { if (d.t && d.t < state[key]) return false; if (d.t) state[key] = d.t; return true; };
-  const seen = (k, kind) => { state.dev[k].seen = Date.now(); state.dev[k].online = true; state.dev[k].kind = kind; };
+  // 오래전에 저장된(retained) 메시지는 "지금 작동 중"으로 보지 않음
+  const sentAt = d.t && d.t < Date.now() ? d.t : Date.now();
+  const seen = (k, kind) => {
+    if (Date.now() - sentAt > 150000) return;
+    state.dev[k].seen = sentAt; state.dev[k].online = true; state.dev[k].kind = kind;
+  };
 
   if (sub === 'status/window' || sub === 'status/trash') {
     const k = sub.split('/')[1];
@@ -613,6 +618,7 @@ function handle(topic, d) {
     state.calibrated = d.calibrated;
     onTrash(Number(d.trash));
   } else if (sub === 'sensor') {
+    if (d.t && Date.now() - d.t > 600000) return;   // 10분 넘은 예전 시험 값(제어판·공기계)은 무시
     // 예전 형식: 제어판(src 없음) · 공기계 페이지(src phone) — 더 새 값만 반영
     if (d.src === 'phone') seen('window', '공기계');
     if ('window' in d && fresh('tw')) {
