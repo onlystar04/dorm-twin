@@ -611,14 +611,14 @@ function handle(topic, d) {
     return;
   }
   if (sub === 'cmd/away') { state.away = d === 1 || d === true || d === '1' || d.away === 1; renderPanel(); return; }
-  if (sub === 'sensor/trash/live') { seen('trash', '자석·기울기'); state.lidAngle = Number(d.lid_angle); state.lidLiveAt = Date.now(); renderPanel(); clearTimeout(state.lidT); state.lidT = setTimeout(renderPanel, 2600); return; }
+  if (sub === 'sensor/trash/live') { seen('trash', d.src === 'phone' ? '공기계' : 'MPU6050'); state.lidAngle = Number(d.lid_angle); state.lidLiveAt = Date.now(); renderPanel(); clearTimeout(state.lidT); state.lidT = setTimeout(renderPanel, 2600); return; }
   if (sub === 'sensor/window') {
     seen('window', '자석 스위치');
     if (!fresh('tw')) return;
     state.windowAngle = null;
     onWindow(Number(d.window) === 1, d.opened_at ? d.opened_at * 1000 : null);
   } else if (sub === 'sensor/trash') {
-    seen('trash', 'MPU6050');
+    seen('trash', d.src === 'phone' ? '공기계' : 'MPU6050');
     if (!fresh('tt')) return;
     if ('lid_peak' in d) state.lidPeak = Number(d.lid_peak);
     state.lastOpen = d.last_open ? d.last_open * 1000 : state.lastOpen;
