@@ -461,7 +461,8 @@ function renderPanel() {
   }
 
   const trashTxt = $('trashTxt');
-  if (!state.trashKnown) { trashTxt.textContent = '-'; trashTxt.className = 'val hint'; }
+  if (state.trashErr) { trashTxt.textContent = '센서 선 확인 필요'; trashTxt.className = 'val warn'; }
+  else if (!state.trashKnown) { trashTxt.textContent = '-'; trashTxt.className = 'val hint'; }
   else {
     trashTxt.textContent = `${state.trash}%` + (state.trash >= TRASH_FULL ? ' · 버릴 때!' : '') + (state.calibrated === false ? ' (보정 전)' : '');
     trashTxt.className = 'val ' + (state.trash >= TRASH_FULL ? 'bad' : state.trash >= TRASH_HALF ? 'warn' : 'ok');
@@ -616,6 +617,7 @@ function handle(topic, d) {
     state.lastOpen = d.last_open ? d.last_open * 1000 : state.lastOpen;
     state.oldest = d.oldest ? d.oldest * 1000 : null;
     state.calibrated = d.calibrated;
+    state.trashErr = d.error === 'sensor';
     onTrash(Number(d.trash));
   } else if (sub === 'sensor') {
     if (d.t && Date.now() - d.t > 600000) return;   // 10분 넘은 예전 시험 값(제어판·공기계)은 무시
