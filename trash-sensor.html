@@ -57,6 +57,7 @@
     <div class="row"><span>쓰레기 넣은 지</span><span id="oldTxt">-</span></div>
     <button id="btnEmpty">비웠어요 (수동)</button>
     <button id="btnBlack" class="primary">검은 화면 모드 (터치 잠금)</button>
+    <button id="btnFull">전체 화면 (크롬 주소창 숨기기)</button>
     <div class="hint">화면은 켜진 채로 까맣게 돼요 (센서는 계속 작동). 쓰레기 버릴 때 손이 닿아도 아무것도 안 눌려요. <b>3초 길게 누르면</b> 돌아와요.</div>
   </div>
 
@@ -413,12 +414,20 @@ $('tapCover').addEventListener('click', wake);
 wake();
 connect();
 showSamples(); showCalib(); render();
+/* ---------- 전체 화면 (주소창 숨김) — 버튼을 눌렀을 때만 가능 (브라우저 규칙) ---------- */
+function goFull() {
+  const d = document.documentElement;
+  const f = d.requestFullscreen || d.webkitRequestFullscreen || d.webkitRequestFullScreen || d.mozRequestFullScreen || d.msRequestFullscreen;
+  try { const r = f && f.call(d); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+  try { screen.orientation && screen.orientation.lock && screen.orientation.lock('portrait').catch(() => {}); } catch (e) {}
+}
 /* ---------- 검은 화면 모드 ---------- */
 (function () {
   const bo = $('blackout'); let t = null;
   const show = () => { bo.style.display = 'flex'; try { save('trashp_black', '1'); } catch (e) {} };
   const hide = () => { bo.style.display = 'none'; save('trashp_black', ''); };
-  $('btnBlack').onclick = (e) => { e.stopPropagation(); wake(); show(); };
+  $('btnBlack').onclick = (e) => { e.stopPropagation(); wake(); goFull(); show(); };
+  $('btnFull').onclick = () => { wake(); goFull(); };
   const down = (e) => { e.preventDefault(); clearTimeout(t); $('boHint').style.color = '#555'; t = setTimeout(hide, 3000); };
   const up = (e) => { e.preventDefault(); clearTimeout(t); $('boHint').style.color = '#1a1a1a'; };
   bo.addEventListener('touchstart', down, { passive: false }); bo.addEventListener('touchend', up, { passive: false });
