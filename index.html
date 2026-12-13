@@ -82,6 +82,7 @@
   </div>
   <div class="row"><span>창문</span><span id="winTxt" class="val">-</span></div>
   <div class="row"><span>쓰레기통</span><span id="trashTxt" class="val">-</span></div>
+  <div class="row"><span class="hint">뚜껑 (실시간)</span><span id="lidTxt" class="hint">-</span></div>
   <div class="row"><span class="hint">마지막으로 연 시각</span><span id="lastOpenTxt" class="hint">-</span></div>
   <div class="row"><span class="hint">쓰레기 넣은 지</span><span><span id="oldestTxt" class="hint">-</span><button class="small" id="btnEmptied" title="쓰레기통을 비웠으면 눌러 주세요">비웠어요</button></span></div>
   <div class="row"><span class="hint">창문 센서</span><span id="devWindow" class="hint">신호 없음</span></div>
@@ -467,6 +468,9 @@ function renderPanel() {
     trashTxt.textContent = `${LEVELS[state.level]} (${state.level}/4단계)` + (state.level >= 4 ? ' · 버릴 때!' : '') + (state.calibrated === false ? ' · 보정 전' : '');
     trashTxt.className = 'val ' + (state.level >= 4 ? 'bad' : state.level >= 2 ? 'warn' : 'ok');
   }
+  const liveNow = state.lidLiveAt && Date.now() - state.lidLiveAt < 2500;
+  $('lidTxt').textContent = liveNow ? `움직이는 중 · ${state.lidAngle}°` : (state.lidPeak != null ? `방금 최대 ${state.lidPeak}° 열림` : '-');
+  $('lidTxt').className = liveNow ? 'warn' : 'hint';
   $('lastOpenTxt').textContent = state.lastOpen ? `${ago(state.lastOpen)} · ${hm(state.lastOpen)}` : '-';
   const oh = state.oldest ? (Date.now() - state.oldest) / 3600000 : null;
   $('oldestTxt').textContent = oh == null ? '비어 있음' : (oh < 1 ? Math.floor(oh * 60) + '분' : Math.floor(oh) + '시간');
@@ -607,7 +611,7 @@ function handle(topic, d) {
     return;
   }
   if (sub === 'cmd/away') { state.away = d === 1 || d === true || d === '1' || d.away === 1; renderPanel(); return; }
-  if (sub === 'sensor/trash/live') { seen('trash', '자석·기울기'); state.lidAngle = Number(d.lid_angle); renderPanel(); return; }
+  if (sub === 'sensor/trash/live') { seen('trash', '자석·기울기'); state.lidAngle = Number(d.lid_angle); state.lidLiveAt = Date.now(); renderPanel(); clearTimeout(state.lidT); state.lidT = setTimeout(renderPanel, 2600); return; }
   if (sub === 'sensor/window') {
     seen('window', '자석 스위치');
     if (!fresh('tw')) return;
