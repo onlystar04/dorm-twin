@@ -469,7 +469,7 @@ function renderPanel() {
     trashTxt.className = 'val ' + (state.level >= 4 ? 'bad' : 'ok');
   }
   const liveNow = state.lidLiveAt && Date.now() - state.lidLiveAt < 2500;
-  $('lidTxt').textContent = liveNow ? `움직이는 중 · ${state.lidAngle}°` : (state.lidPeak != null ? `방금 최대 ${state.lidPeak}° 열림` : '-');
+  $('lidTxt').textContent = liveNow ? `움직이는 중 · ${state.lidAngle}°` : [state.lidAngle != null ? `지금 ${state.lidAngle}°` : '', state.lidPeak != null ? `방금 최대 ${state.lidPeak}°` : ''].filter(Boolean).join(' · ') || '-';
   $('lidTxt').className = liveNow ? 'warn' : 'hint';
   $('lastOpenTxt').textContent = state.lastOpen ? `${ago(state.lastOpen)} · ${hm(state.lastOpen)}` : '-';
   const oh = state.oldest ? (Date.now() - state.oldest) / 3600000 : null;
@@ -611,7 +611,7 @@ function handle(topic, d) {
     return;
   }
   if (sub === 'cmd/away') { state.away = d === 1 || d === true || d === '1' || d.away === 1; renderPanel(); return; }
-  if (sub === 'sensor/trash/live') { seen('trash', d.src === 'phone' ? '공기계' : 'MPU6050'); state.lidAngle = Number(d.lid_angle); state.lidLiveAt = Date.now(); renderPanel(); clearTimeout(state.lidT); state.lidT = setTimeout(renderPanel, 2600); return; }
+  if (sub === 'sensor/trash/live') { seen('trash', d.src === 'phone' ? '공기계' : 'MPU6050'); state.lidAngle = Number(d.lid_angle); if (!d.idle) state.lidLiveAt = Date.now(); renderPanel(); clearTimeout(state.lidT); state.lidT = setTimeout(renderPanel, 2600); return; }
   if (sub === 'sensor/window') {
     seen('window', '자석 스위치');
     if (!fresh('tw')) return;
@@ -630,6 +630,8 @@ function handle(topic, d) {
   } else if (sub === 'sensor') {
     if (d.t && Date.now() - d.t > 600000) return;   // 10분 넘은 예전 시험 값(제어판·공기계)은 무시
     // 예전 형식: 제어판(src 없음) · 공기계 페이지(src phone) — 더 새 값만 반영
+    // 창문은 이제 자석 스위치(ESP32). 예전 창문 공기계 페이지가 켜져 있어도 무시
+    if (d.src === 'phone' && state.dev.window.kind === '자석 스위치' && Date.now() - (state.dev.window.seen || 0) < 600000) return;
     if (d.src === 'phone') seen('window', '공기계');
     if ('window' in d && fresh('tw')) {
       state.windowAngle = 'window_angle' in d ? Number(d.window_angle) : null;

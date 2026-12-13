@@ -87,7 +87,7 @@
     <div class="row"><span>센서</span><span id="sensorTxt" class="warn">기다리는 중</span></div>
     <div class="row"><span>화면 켜짐 유지</span><span id="wakeTxt" class="warn">-</span></div>
     <div class="row"><span>마지막 전송</span><span id="sentTxt">-</span></div>
-    <div class="hint">⚠ ESP32 쓰레기통 보드는 USB를 뽑아 꺼 두세요. 둘 다 켜져 있으면 값이 섞여요.<br>
+    <div class="hint">⚠ ESP32 쓰레기통 보드는 USB를 뽑아 꺼 두세요. 둘 다 켜져 있으면 값이 섞여요.<br>⚠ 예전 <b>창문 센서 페이지</b>가 다른 탭에 열려 있으면 꼭 닫아 주세요. 기울기 센서는 맨 앞 탭 하나만 받아요.<br>
       이 페이지를 켜 둔 동안 "가득"·"4일 방치"면 휴대폰 알림(ntfy)도 이 폰이 보내요.</div>
   </div>
 
@@ -204,7 +204,7 @@ function notify(title, message, tag) {
 }
 
 /* ---------- 뚜껑 판단 (보드 LidTracker와 같음, 두 상태) ---------- */
-let moving = false, peak = 0, restSince = null, propSince = null, lastLive = 0;
+let moving = false, peak = 0, restSince = null, propSince = null, lastLive = 0, restRef = 0, evCount = 0;
 let rec = null;                   // 보정 중: 'E' | 'F'
 let samples = calib.samples || { E: [], F: [] };
 
@@ -236,13 +236,20 @@ $('btnEmpty').onclick = () => emptied('수동');
 function track(angle) {
   const now = Date.now();
   if (!moving) {
+    if (now - lastLive > 1000) { pub('sensor/trash/live', { lid_angle: +angle.toFixed(1), idle: 1 }); lastLive = now; }
     if (angle >= MOVE) { moving = true; peak = angle; restSince = propSince = null; if (!rec) lidOpened(); }
     return;
   }
   if (angle > peak) peak = angle;
-  if (!rec && now - lastLive > 200) { pub('sensor/trash/live', { lid_angle: +angle.toFixed(1) }); lastLive = now; }
-  if (angle <= REST) { if (restSince == null) restSince = now; else if (now - restSince >= REST_MS) finish(false); }
-  else {
+  if (now - lastLive > 200) { pub('sensor/trash/live', { lid_angle: +angle.toFixed(1) }); lastLive = now; }
+  // 멈춤 판단: ① 거의 닫힘(4° 이하) 또는 ② 최대의 절반 아래에서 0.8초 동안 거의 안 움직임
+  //   (폰 무게 때문에 뚜껑이 완전히 안 닫히고 몇 도 떠 있어도 한 번 밀기를 끝냄)
+  const calm = Math.abs(angle - restRef) < 2.5;
+  if (angle <= REST || (angle < peak * 0.5 && calm)) {
+    if (restSince == null) { restSince = now; restRef = angle; }
+    else if (now - restSince >= REST_MS) finish(false);
+  } else {
+    restSince = null; restRef = angle;
     restSince = null;
     if (angle >= PROP) { if (propSince == null) propSince = now; else if (now - propSince >= PROP_MS) finish(true); }
     else propSince = null;
@@ -315,7 +322,7 @@ function onMotion(e) {
   if (!a || a.x == null) return;
   const v = [a.x, a.y, a.z];
   g = g ? g.map((p, i) => p * 0.7 + v[i] * 0.3) : v;
-  lastEvent = Date.now();
+  lastEvent = Date.now(); evCount++;
   if (zeroing) {
     zeroing.sum = zeroing.sum.map((s, i) => s + g[i]); zeroing.n++;
     if (Date.now() >= zeroing.until && zeroing.n > 5) {
@@ -335,7 +342,7 @@ function startSensor() {
 }
 setInterval(() => {
   const ok = lastEvent && Date.now() - lastEvent < 2000;
-  $('sensorTxt').textContent = ok ? '작동 중' : (lastEvent ? '멈춤 (화면을 켜 두세요)' : '기다리는 중');
+  $('sensorTxt').textContent = ok ? '작동 중 (' + evCount + ')' : (lastEvent ? '멈춤 (이 탭을 앞에 켜 두세요)' : '센서 값이 안 와요');
   $('sensorTxt').className = ok ? 'ok' : 'warn';
   render();
 }, 1000);
