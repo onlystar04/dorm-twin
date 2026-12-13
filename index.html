@@ -40,6 +40,28 @@
   input[type=range] { flex: 1; }
   label.f { display: block; color: var(--muted); font-size: 11px; margin-top: 6px; }
 
+
+  .btnrow { display: flex; gap: 6px; margin: 10px 0 4px; }
+  .btnrow button { flex: 1; padding: 9px 6px; font-weight: 700; }
+  button.small { padding: 3px 8px; font-size: 12px; margin-left: 6px; }
+  .modal { position: fixed; inset: 0; z-index: 10; background: rgba(10,11,13,.72); display: none;
+    align-items: center; justify-content: center; padding: 16px; }
+  .modal.show { display: flex; }
+  .sheet { background: #22252b; border: 1px solid var(--line); border-radius: 16px; width: min(920px, 100%);
+    max-height: 100%; overflow-y: auto; padding: 18px; }
+  .sheet h2 { margin: 0 0 4px; font-size: 18px; }
+  .sheet .x { float: right; }
+  .chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px; margin: 12px 0; }
+  .chip { background: #2c3038; border-radius: 10px; padding: 10px 12px; }
+  .chip b { display: block; font-size: 18px; margin-top: 2px; }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+  .chart { background: #2a2d34; border-radius: 12px; padding: 10px 12px; }
+  .chart h3 { margin: 0 0 6px; font-size: 14px; }
+  .chart .box { position: relative; height: 200px; }
+  .steps li { margin: 6px 0; line-height: 1.5; }
+  .badge { display: inline-block; background: var(--warn); color: #222; border-radius: 6px; padding: 1px 6px; font-size: 11px; font-weight: 700; }
+  @media (max-width: 640px) { .charts { grid-template-columns: 1fr; } .sheet { padding: 14px; } }
+
   @media (max-width: 640px) {
     #panel { top: auto; bottom: 0; right: 0; left: 0; width: auto; border-radius: 14px 14px 0 0;
       max-height: 42vh; overflow-y: auto; }
@@ -60,14 +82,15 @@
   </div>
   <div class="row"><span>창문</span><span id="winTxt" class="val">-</span></div>
   <div class="row"><span>쓰레기통</span><span id="trashTxt" class="val">-</span></div>
+  <div class="row"><span class="hint">마지막으로 연 시각</span><span id="lastOpenTxt" class="hint">-</span></div>
+  <div class="row"><span class="hint">쓰레기 넣은 지</span><span><span id="oldestTxt" class="hint">-</span><button class="small" id="btnEmptied" title="쓰레기통을 비웠으면 눌러 주세요">비웠어요</button></span></div>
+  <div class="row"><span class="hint">창문 센서</span><span id="devWindow" class="hint">신호 없음</span></div>
+  <div class="row"><span class="hint">쓰레기통 센서</span><span id="devTrash" class="hint">신호 없음</span></div>
+  <div class="row"><span class="hint">지연 (보낸 시각 → 받은 시각)</span><span id="latency" class="hint">- ms</span></div>
   <div class="row"><span>앞쪽 벽 반투명</span>
     <label class="switch"><input type="checkbox" id="frontWallChk" checked> <span class="hint">방 안 보기</span></label>
   </div>
-  <div class="row"><span class="hint">창문 센서 (공기계)</span><span id="srcPhone" class="hint">신호 없음</span></div>
-  <div class="row"><span class="hint">쓰레기 센서 (ESP32)</span><span id="srcEsp" class="hint">신호 없음</span></div>
-  <div class="row"><span class="hint">뚜껑 각도 (지금 / 마지막 최대)</span><span id="lidTxt" class="hint">-</span></div>
-  <div class="row"><span class="hint">마지막 업데이트</span><span id="updated" class="hint">-</span></div>
-  <div class="row"><span class="hint">지연 (보낸 시각 → 받은 시각)</span><span id="latency" class="hint">- ms</span></div>
+  <div class="btnrow"><button id="btnHist">📈 기록·생활 패턴</button><button id="btnNoti">🔔 알림 받기</button></div>
 
   <details>
     <summary>테스트 제어 (센서 대신 직접 보내기)</summary>
@@ -102,6 +125,36 @@
       <span class="hint" id="topicTxt">구독 토픽: khu/pcomp/?/sensor</span></div>
   </details>
 </div>
+
+
+<div class="modal" id="histModal"><div class="sheet">
+  <button class="x" data-close="histModal">닫기</button>
+  <h2>기록 · 생활 패턴 <span id="demoBadge" class="badge" style="display:none">체험용 예시 데이터</span></h2>
+  <div class="hint">센서 보드가 바뀐 순간을 기록해 두고(최근 200건), 여기서 그래프로 보여 줘요. 페이지를 닫아 둬도 기록은 보드에 쌓여요.</div>
+  <div class="chips" id="statChips"></div>
+  <div class="charts">
+    <div class="chart"><h3>하루에 창문이 열려 있던 시간 (분)</h3><div class="box"><canvas id="cWinDay"></canvas></div></div>
+    <div class="chart"><h3>몇 시에 창문을 여나 (최근 14일)</h3><div class="box"><canvas id="cWinHour"></canvas></div></div>
+    <div class="chart"><h3>쓰레기 양 변화 (%)</h3><div class="box"><canvas id="cTrash"></canvas></div></div>
+    <div class="chart"><h3>하루에 쓰레기통을 연 횟수</h3><div class="box"><canvas id="cLid"></canvas></div></div>
+  </div>
+</div></div>
+
+<div class="modal" id="notiModal"><div class="sheet" style="width:min(560px,100%)">
+  <button class="x" data-close="notiModal">닫기</button>
+  <h2>알림 받기</h2>
+  <h3 style="font-size:15px;margin:14px 0 4px">① 트윈을 열어 둔 이 기기에서 받기</h3>
+  <div class="hint">트윈 페이지가 켜져 있는 동안(다른 탭에 있어도) 휴대폰·노트북 알림으로 띄워요.</div>
+  <div class="ctl"><button id="btnPageNoti">이 기기 알림 켜기</button><span id="pageNotiTxt" class="hint">꺼짐</span></div>
+  <h3 style="font-size:15px;margin:14px 0 4px">② 트윈을 꺼 둬도 휴대폰으로 받기 (ntfy)</h3>
+  <ol class="steps hint" style="padding-left:18px">
+    <li>휴대폰에 <b>ntfy</b> 앱을 설치해요 (플레이스토어 / 앱스토어, 무료).</li>
+    <li>앱에서 <b>+</b> → 주제 이름에 <b id="ntfyTopicTxt"></b> 입력 → 구독.</li>
+    <li>앱 대신 웹으로 받으려면 <a id="ntfyLink" target="_blank" style="color:#8fb7ff">이 링크</a>를 열고 알림 허용.</li>
+  </ol>
+  <div class="hint">보드가 직접 보내서, 트윈을 안 열어 둬도 와요: 창문 30분 넘게 열림 · 외출 중 창문 열림 · 쓰레기 80% 이상 · 쓰레기 넣은 지 48시간 · 센서 연결 끊김/복구</div>
+  <div class="ctl"><button id="btnTestNoti">시험 알림 보내기</button><span id="testNotiTxt" class="hint"></span></div>
+</div></div>
 
 <!-- 라이브러리: three.js(3D), mqtt.js(MQTT) -->
 <script src="https://cdn.jsdelivr.net/npm/mqtt@5.15.2/dist/mqtt.min.js"></script>
@@ -332,8 +385,16 @@ trashLabel.position.set(TRASH.x, TRASH.floorY + TRASH.height + 0.1, TRASH.z);
 /* ===============================
    3. 상태와 화면 갱신
    =============================== */
-const state = { windowOpen: false, openedAt: null, trash: 30, updated: null, away: false,
-  windowAngle: null, lidAngle: null, lidPeak: null, seen: { phone: 0, esp32: 0 } };
+const DEMO = new URLSearchParams(location.search).has('demo');   // ?demo=1 → 보드·브로커 없이 체험
+const OPEN_ALERT_MIN = 30;       // 창문이 이만큼 열려 있으면 알림 (보드 설정과 같게)
+const STALE_HOURS = 48;          // 쓰레기 넣은 지 이만큼 지나면 냄새 주의 (보드 설정과 같게)
+const NTFY_TOPIC = 'dormtwin-0415-hb7k2q';   // 휴대폰 푸시 알림 주제 (보드 config.py 와 같게)
+
+const state = { windowOpen: false, openedAt: null, trash: 0, trashKnown: false, updated: null, away: false,
+  windowAngle: null, lidAngle: null, lidPeak: null, lastOpen: null, oldest: null, calibrated: null,
+  tw: 0, tt: 0,                                   // 마지막으로 반영한 메시지의 보낸 시각 (오래된 값 무시용)
+  dev: { window: { seen: 0, online: null, kind: '' }, trash: { seen: 0, online: null, kind: '' } },
+  hist: { window: [], trash: [] } };
 let targetTilt = CLOSED_TILT;
 
 function trashColor(p) {
@@ -343,7 +404,7 @@ function trashColor(p) {
 }
 
 function render3D() {
-  // 센서가 보낸 실제 각도가 있으면 그대로, 없으면 열림/닫힘 모양만
+  // 각도를 보내는 센서(공기계)는 그 각도로, 자석 스위치처럼 열림/닫힘만 오면 대표 각도로
   targetTilt = state.windowAngle != null
     ? THREE.MathUtils.degToRad(Math.min(MAX_TILT_DEG, state.windowAngle))
     : (state.windowOpen ? OPEN_TILT : CLOSED_TILT);
@@ -355,65 +416,125 @@ function render3D() {
   frameMat.color.setHex(state.windowOpen ? 0xe0645a : 0xf4f1ea);
   windowLabel.setText(state.windowOpen ? '창문 열림' : '창문 닫힘', state.windowOpen ? '#e0645a' : '#3f8f5c');
   const hex = '#' + trashColor(state.trash).toString(16).padStart(6, '0');
-  trashLabel.setText('쓰레기 ' + state.trash + '%', hex);
+  trashLabel.setText(state.trashKnown ? '쓰레기 ' + state.trash + '%' : '쓰레기 -', state.trashKnown ? hex : '#6b707a');
 }
 
-function minutesSince(t) { return t ? Math.floor((Date.now() - t) / 60000) : 0; }
+const minutesSince = (t) => t ? Math.floor((Date.now() - t) / 60000) : 0;
+const hm = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+function ago(t) {
+  const m = minutesSince(t);
+  if (m < 1) return '방금';
+  if (m < 60) return m + '분 전';
+  if (m < 1440) return Math.floor(m / 60) + '시간 전';
+  return Math.floor(m / 1440) + '일 전';
+}
+function devStatus(d) {
+  // 보드가 꺼지면 브로커가 offline 을 알려 주고(LWT), 그게 없어도 2분 반 넘게 소식이 없으면 끊김으로 봄
+  if (!d.seen && d.online == null) return ['신호 없음', 'hint', false];
+  const stale = d.seen && Date.now() - d.seen > 150000;
+  if (d.online === false || stale) return ['끊김 · ' + (d.seen ? ago(d.seen) : '-'), 'bad', true];
+  return ['작동 중' + (d.kind ? ' (' + d.kind + ')' : ''), 'ok', false];
+}
+
+function alertsNow() {
+  const list = [];   // [key, 제목, 내용]
+  if (state.windowOpen && state.away) list.push(['awayOpen', '외출 중인데 창문이 열려 있어요', '나가기 전에 창문을 닫아 주세요.']);
+  if (state.windowOpen && minutesSince(state.openedAt) >= OPEN_ALERT_MIN)
+    list.push(['open-' + state.openedAt, `창문이 ${minutesSince(state.openedAt)}분째 열려 있어요`, '환기가 끝났으면 닫아 주세요.']);
+  if (state.trashKnown && state.trash >= TRASH_FULL) list.push(['full', '쓰레기 버릴 때예요', `쓰레기통이 ${state.trash}% 찼어요.`]);
+  if (state.oldest && Date.now() - state.oldest >= STALE_HOURS * 3600000)
+    list.push(['stale-' + state.oldest, `쓰레기를 넣은 지 ${Math.floor((Date.now() - state.oldest) / 3600000)}시간 지났어요`, '양이 적어도 냄새가 날 수 있어요. 비우고 "비웠어요"를 눌러 주세요.']);
+  [['window', '창문 센서'], ['trash', '쓰레기통 센서']].forEach(([k, name]) => {
+    if (devStatus(state.dev[k])[2]) list.push(['off-' + k, name + ' 연결이 끊겼어요', '전원(USB)과 핫스팟을 확인해 주세요.']);
+  });
+  return list;
+}
 
 function renderPanel() {
-  const winTxt = document.getElementById('winTxt');
+  const winTxt = $('winTxt');
   if (state.windowOpen) {
     winTxt.textContent = `열림 · ${minutesSince(state.openedAt)}분째` + (state.windowAngle != null ? ` · ${state.windowAngle}°` : '');
     winTxt.className = 'val bad';
   } else {
-    winTxt.textContent = '닫힘';
+    winTxt.textContent = state.tw || DEMO ? '닫힘' : '-';
     winTxt.className = 'val ok';
   }
 
-  const trashTxt = document.getElementById('trashTxt');
-  trashTxt.textContent = `${state.trash}%` + (state.trash >= TRASH_FULL ? ' · 버릴 때!' : '');
-  trashTxt.className = 'val ' + (state.trash >= TRASH_FULL ? 'bad' : state.trash >= TRASH_HALF ? 'warn' : 'ok');
-
-  document.getElementById('updated').textContent =
-    state.updated ? new Date(state.updated).toLocaleTimeString('ko-KR') : '-';
-  document.getElementById('awayTxt').textContent = state.away ? '켜짐' : '꺼짐';
-  const seenTxt = (t) => !t ? ['신호 없음', 'hint'] : (Date.now() - t < 90000 ? ['작동 중 · ' + new Date(t).toLocaleTimeString('ko-KR'), 'ok'] : ['끊긴 듯 · ' + new Date(t).toLocaleTimeString('ko-KR'), 'warn']);
-  [['srcPhone', state.seen.phone], ['srcEsp', state.seen.esp32]].forEach(([id, t]) => {
-    const [txt, cls] = seenTxt(t); const el = document.getElementById(id); el.textContent = txt; el.className = cls;
+  const trashTxt = $('trashTxt');
+  if (!state.trashKnown) { trashTxt.textContent = '-'; trashTxt.className = 'val hint'; }
+  else {
+    trashTxt.textContent = `${state.trash}%` + (state.trash >= TRASH_FULL ? ' · 버릴 때!' : '') + (state.calibrated === false ? ' (보정 전)' : '');
+    trashTxt.className = 'val ' + (state.trash >= TRASH_FULL ? 'bad' : state.trash >= TRASH_HALF ? 'warn' : 'ok');
+  }
+  $('lastOpenTxt').textContent = state.lastOpen ? `${ago(state.lastOpen)} · ${hm(state.lastOpen)}` : '-';
+  const oh = state.oldest ? (Date.now() - state.oldest) / 3600000 : null;
+  $('oldestTxt').textContent = oh == null ? '비어 있음' : (oh < 1 ? Math.floor(oh * 60) + '분' : Math.floor(oh) + '시간');
+  $('oldestTxt').className = oh != null && oh >= STALE_HOURS ? 'bad' : oh != null && oh >= STALE_HOURS / 2 ? 'warn' : 'hint';
+  $('awayTxt').textContent = state.away ? '켜짐' : '꺼짐';
+  $('away').checked = state.away;
+  [['devWindow', 'window'], ['devTrash', 'trash']].forEach(([id, k]) => {
+    const [txt, cls] = devStatus(state.dev[k]); $(id).textContent = txt; $(id).className = cls;
   });
-  document.getElementById('lidTxt').textContent =
-    (state.lidAngle != null ? state.lidAngle + '°' : '-') + ' / ' + (state.lidPeak != null ? state.lidPeak + '°' : '-');
 
-  // 알림: 외출 모드인데 창문이 열려 있거나, 쓰레기가 가득 찼을 때
-  const msgs = [];
-  if (state.away && state.windowOpen) msgs.push('창문이 열려 있어요');
-  if (state.trash >= TRASH_FULL) msgs.push('쓰레기 버릴 때예요');
-  const alertBox = document.getElementById('alert');
-  alertBox.textContent = msgs.join(' · ');
-  alertBox.style.display = msgs.length ? 'block' : 'none';
+  const list = alertsNow();
+  const alertBox = $('alert');
+  alertBox.textContent = list.map((a) => a[1]).join(' · ');
+  alertBox.style.display = list.length ? 'block' : 'none';
+  list.forEach(([key, title, body]) => pageNotify(key, title, body));
 }
 
 function update() { render3D(); renderPanel(); }
 
-// 센서(또는 테스트 버튼)에서 값이 들어오면 여기로
-function onWindow(open) {
-  if (open && !state.windowOpen) state.openedAt = Date.now();
+function onWindow(open, openedAtMs) {
+  if (open && !state.windowOpen) state.openedAt = openedAtMs || Date.now();
+  if (open && openedAtMs) state.openedAt = openedAtMs;
   state.windowOpen = open;
   state.updated = Date.now();
   update();
 }
 function onTrash(level) {
   state.trash = Math.max(0, Math.min(100, Math.round(level)));
+  state.trashKnown = true;
   state.updated = Date.now();
   update();
 }
 
+/* --- 이 기기(브라우저) 알림 --- */
+const sentNoti = {};
+let swReg = null;
+const pageNotiOn = () => load('twin_noti') === '1' && 'Notification' in window && Notification.permission === 'granted';
+function pageNotify(key, title, body) {
+  if (sentNoti[key]) return;
+  sentNoti[key] = true;
+  if (!pageNotiOn()) return;
+  const opt = { body, icon: undefined, tag: key };
+  if (swReg && swReg.showNotification) swReg.showNotification(title, opt).catch(() => {});
+  else { try { new Notification(title, opt); } catch (e) {} }
+}
+// 문제가 풀리면 다시 알릴 수 있게 키를 지움
+setInterval(() => {
+  const now = new Set(alertsNow().map((a) => a[0]));
+  Object.keys(sentNoti).forEach((k) => { if (!now.has(k)) delete sentNoti[k]; });
+}, 15000);
+async function enablePageNoti() {
+  if (!('Notification' in window)) { $('pageNotiTxt').textContent = '이 브라우저는 알림을 지원하지 않아요 → ②를 쓰세요'; return; }
+  const p = await Notification.requestPermission();
+  if (p !== 'granted') { $('pageNotiTxt').textContent = '알림이 차단돼 있어요 (주소창 왼쪽 자물쇠에서 허용)'; return; }
+  save('twin_noti', '1');
+  try { swReg = await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready; } catch (e) {}
+  $('pageNotiTxt').textContent = '켜짐'; $('pageNotiTxt').className = 'ok';
+  const t = '알림이 켜졌어요'; const b = '창문·쓰레기통에 일이 생기면 여기로 알려 줄게요.';
+  if (swReg) swReg.showNotification(t, { body: b }); else new Notification(t, { body: b });
+}
+if ('serviceWorker' in navigator && load('twin_noti') === '1') navigator.serviceWorker.register('sw.js').then((r) => { swReg = r; }).catch(() => {});
+
 /* ===============================
-   4. MQTT (교수님 7주차 예제와 같은 규칙)
-   토픽    khu/pcomp/{내 ID}/sensor
-   메시지  {"window": 1, "trash": 85, "t": 1690000000000}
-           window = 창문 (1 열림 / 0 닫힘) · trash = 쓰레기 높이(%) · t = 보낸 시각(ms, 지연 계산용)
-           빠진 키는 이전 값 유지 → 창문만 보내도, 쓰레기만 보내도 됨
+   4. MQTT (수업 규칙: khu/pcomp/{ID}/... · EMQX Cloud)
+   보드 → 트윈   sensor/window {"window":1,"opened_at":초}   sensor/trash {"trash":64,"last_open":초,"oldest":초}
+                 sensor/trash/live {"lid_angle":30.1}       status/window·trash {"state":"online|offline"} (끊기면 브로커가 대신 보냄)
+                 history/window·trash {"ev":[[초,값...],...]} (그래프용 기록, 보드가 저장)
+   트윈 → 보드   cmd/away "1|0" (장기 외출 모드 → 창문 보드 LED·알림)   cmd/emptied "1" (비웠어요)
+   예전 형식     sensor {"window":1,"trash":85,"t":...} (제어판·공기계 페이지) 도 그대로 받음
    =============================== */
 const TEST_BROKER = new URLSearchParams(location.search).get('broker');   // 시험용: ?broker=ws://... 이면 그 브로커로
 const PUBLIC_BROKER = TEST_BROKER || 'wss://broker.emqx.io:8084/mqtt';
@@ -429,12 +550,13 @@ function fixCloudUrl(u) {
   return 'wss://' + host + ':8084/mqtt';
 }
 const 토픽 = (id) => `khu/pcomp/${id}/sensor`;
+const base = () => `khu/pcomp/${myId}`;
 
 let authBad = false;
 let client = null, myId = '';
-const $ = (id) => document.getElementById(id);
-const load = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+function $(id) { return document.getElementById(id); }
+function load(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 // 바로가기 파일에서 주소#pw=비밀번호 로 열면: 이 기기에 저장하고 주소창에서는 바로 지움 (GitHub에는 비밀번호 없음)
 (function () {
   var h = new URLSearchParams(location.hash.slice(1));
@@ -445,7 +567,6 @@ const save = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 })();
 
 // 설정은 이 브라우저에만 저장 (ID 저장 이름은 교수님 예제와 같음 → 같은 사이트의 예제 페이지와 공유)
-// 주소에 ?id=1234 가 붙어 있으면 그 ID를 바로 씀 (QR코드로 폰에서 열 때 편함)
 const urlId = new URLSearchParams(location.search).get('id');
 if (urlId) save('khu_pcomp_id', urlId.trim());
 $('idInput').value = load('khu_pcomp_id');
@@ -458,6 +579,52 @@ $('brokerKind').onchange = () => { $('cloudBox').style.display = $('brokerKind')
 
 function setConn(text, cls) { $('conn').textContent = text; $('conn').className = cls; }
 
+// 받은 메시지를 토픽에 따라 나눠서 처리 (?demo 체험 모드에서도 같은 함수를 씀)
+function handle(topic, d) {
+  const b = base() + '/';
+  const sub = topic.startsWith(b) ? topic.slice(b.length) : topic;
+  const fresh = (key) => { if (d.t && d.t < state[key]) return false; if (d.t) state[key] = d.t; return true; };
+  const seen = (k, kind) => { state.dev[k].seen = Date.now(); state.dev[k].online = true; state.dev[k].kind = kind; };
+
+  if (sub === 'status/window' || sub === 'status/trash') {
+    const k = sub.split('/')[1];
+    state.dev[k].online = d.state === 'online';
+    if (d.state === 'online') state.dev[k].seen = Date.now();
+    renderPanel(); return;
+  }
+  if (sub === 'history/window' || sub === 'history/trash') {
+    state.hist[sub.split('/')[1]] = Array.isArray(d.ev) ? d.ev : [];
+    if ($('histModal').classList.contains('show')) drawHist();
+    return;
+  }
+  if (sub === 'cmd/away') { state.away = d === 1 || d === true || d === '1' || d.away === 1; renderPanel(); return; }
+  if (sub === 'sensor/trash/live') { seen('trash', '자석·기울기'); state.lidAngle = Number(d.lid_angle); renderPanel(); return; }
+  if (sub === 'sensor/window') {
+    seen('window', '자석 스위치');
+    if (!fresh('tw')) return;
+    state.windowAngle = null;
+    onWindow(Number(d.window) === 1, d.opened_at ? d.opened_at * 1000 : null);
+  } else if (sub === 'sensor/trash') {
+    seen('trash', 'MPU6050');
+    if (!fresh('tt')) return;
+    if ('lid_peak' in d) state.lidPeak = Number(d.lid_peak);
+    state.lastOpen = d.last_open ? d.last_open * 1000 : state.lastOpen;
+    state.oldest = d.oldest ? d.oldest * 1000 : null;
+    state.calibrated = d.calibrated;
+    onTrash(Number(d.trash));
+  } else if (sub === 'sensor') {
+    // 예전 형식: 제어판(src 없음) · 공기계 페이지(src phone) — 더 새 값만 반영
+    if (d.src === 'phone') seen('window', '공기계');
+    if ('window' in d && fresh('tw')) {
+      state.windowAngle = 'window_angle' in d ? Number(d.window_angle) : null;
+      onWindow(Number(d.window) === 1 || d.window === true);
+    } else if ('window_angle' in d && d.src === 'phone') { state.windowAngle = Number(d.window_angle); update(); }
+    if ('trash' in d && fresh('tt')) onTrash(Number(d.trash));
+  } else return;
+  if (d.t) $('latency').textContent = Math.max(0, Date.now() - d.t) + ' ms';
+  $('updated') && ($('updated').textContent = hm(Date.now()));
+}
+
 function connect() {
   myId = $('idInput').value.trim();
   if (!myId) { setConn('ID를 넣어주세요', 'warn'); $('settings').open = true; return; }
@@ -468,7 +635,7 @@ function connect() {
   save('twin_cloudUrl', $('cloudUrl').value); save('twin_cloudUser', $('cloudUser').value);
   save('twin_cloudPass', $('cloudPass').value);   // 이 브라우저에만 저장 → 다음부터 자동 연결
   if (cloud && !$('cloudPass').value) { setConn('클라우드 비밀번호를 넣고 연결을 눌러 주세요', 'warn'); $('settings').open = true; return; }
-  $('topicTxt').textContent = '구독 토픽: ' + 토픽(myId);
+  $('topicTxt').textContent = '구독 토픽: ' + base() + '/#';
   if (client) client.end(true);
 
   const opts = { clientId: 'twin-' + myId + '-' + Math.random().toString(16).slice(2, 8), reconnectPeriod: 2000, connectTimeout: 8000 };
@@ -478,32 +645,26 @@ function connect() {
 
   client.on('connect', () => { authBad = false;
     setConn('연결됨 (' + (cloud ? '클라우드' : '공개') + ')', 'ok');
-    client.subscribe(토픽(myId));
+    client.subscribe(base() + '/#');     // sensor·status·history·cmd 모두
   });
   client.on('reconnect', () => setConn('다시 연결 중…', 'warn'));
   client.on('close', () => { if (!authBad) setConn('연결 끊김', 'bad'); });
   client.on('error', (e) => { authBad = /auth|authori[sz]ed|bad user|password/i.test(e.message); setConn(authBad ? '비밀번호를 확인해 주세요' : '오류: ' + e.message, 'bad'); });
-
   client.on('message', (topic, payload) => {
-    let d;
-    try { d = JSON.parse(payload.toString()); } catch (e) { return; }
-    if (d.src === 'phone' || d.src === 'esp32') state.seen[d.src] = Date.now();
-    if ('window_angle' in d) state.windowAngle = Number(d.window_angle);
-    else if ('window' in d) state.windowAngle = null;            // 제어판처럼 각도 없이 오면 모양만
-    if ('lid_angle' in d) state.lidAngle = Number(d.lid_angle);
-    if ('lid_peak' in d) state.lidPeak = Number(d.lid_peak);
-    if ('window' in d) onWindow(Number(d.window) === 1 || d.window === true);
-    if ('trash' in d) onTrash(Number(d.trash));
-    if (!('window' in d) && !('trash' in d)) update();             // 각도만 온 실시간 신호
-    else renderPanel();
-    if (d.t) $('latency').textContent = (Date.now() - d.t) + ' ms';
+    const txt = payload.toString();
+    if (!txt) return;
+    let d; try { d = JSON.parse(txt); } catch (e) { d = txt; }
+    handle(topic, d);
   });
 }
 
 // 테스트 버튼: 연결돼 있으면 MQTT로 보내서 왕복 확인, 아니면 화면만 변경
 function send(data) {
-  if (client && client.connected) client.publish(토픽(myId), JSON.stringify({ ...data, t: Date.now() }));
+  if (client && client.connected) client.publish(토픽(myId), JSON.stringify({ ...data, t: Date.now() }), { retain: true });
   else { if ('window' in data) { state.windowAngle = null; onWindow(data.window === 1); } if ('trash' in data) onTrash(data.trash); }
+}
+function sendCmd(name, value, retain) {
+  if (client && client.connected) client.publish(base() + '/cmd/' + name, String(value), { retain: !!retain });
 }
 
 $('btnConnect').onclick = connect;
@@ -512,11 +673,147 @@ $('btnClose').onclick = () => send({ window: 0 });
 $('trashRange').oninput = (e) => { $('trashRangeTxt').textContent = e.target.value + '%'; };
 $('trashRange').onchange = (e) => send({ trash: Number(e.target.value) });
 $('frontWallChk').onchange = (e) => setNearWallSeeThrough(e.target.checked);
-$('away').onchange = (e) => { state.away = e.target.checked; renderPanel(); };
+$('away').onchange = (e) => { state.away = e.target.checked; sendCmd('away', state.away ? 1 : 0, true); renderPanel(); };
+$('btnEmptied').onclick = () => {
+  if (!confirmEmpty()) return;
+  sendCmd('emptied', 1, false);
+  state.oldest = null; onTrash(0);
+  if (DEMO) { state.hist.trash.push([Math.floor(Date.now() / 1000), 'e']); }
+};
+function confirmEmpty() { return true; }   // 실수로 눌러도 다음 밀기 때 다시 계산되니 확인창 없이 바로
+$('btnHist').onclick = openHist;
+$('btnNoti').onclick = () => {
+  $('ntfyTopicTxt').textContent = NTFY_TOPIC;
+  $('ntfyLink').href = 'https://ntfy.sh/' + NTFY_TOPIC;
+  $('pageNotiTxt').textContent = pageNotiOn() ? '켜짐' : '꺼짐';
+  $('notiModal').classList.add('show');
+};
+$('btnPageNoti').onclick = enablePageNoti;
+$('btnTestNoti').onclick = async () => {
+  try {
+    await fetch('https://ntfy.sh/', { method: 'POST', body: JSON.stringify({ topic: NTFY_TOPIC, title: '트윈 시험 알림', message: '이게 보이면 휴대폰 알림 준비 끝!', tags: ['tada'] }) });
+    $('testNotiTxt').textContent = '보냈어요. ntfy 앱/웹에 떴는지 보세요.';
+  } catch (e) { $('testNotiTxt').textContent = '보내기 실패: 인터넷 연결을 확인하세요.'; }
+  pageNotify('test-' + Date.now(), '트윈 시험 알림', '이 기기 알림도 잘 와요.');
+};
+document.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => $(b.dataset.close).classList.remove('show'); });
+document.querySelectorAll('.modal').forEach((m) => { m.onclick = (e) => { if (e.target === m) m.classList.remove('show'); }; });
 
-if ($('idInput').value) connect();
+/* ===============================
+   4-1. 기록 그래프 (Chart.js 는 버튼을 누를 때만 불러옴)
+   =============================== */
+const DAY = 86400000;
+const dayStart = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const dayLabel = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`; };
+let charts = [];
+function loadChartJs() {
+  return new Promise((res, rej) => {
+    if (window.Chart) return res();
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js';
+    sc.onload = res; sc.onerror = rej; document.head.appendChild(sc);
+  });
+}
+async function openHist() {
+  $('histModal').classList.add('show');
+  $('demoBadge').style.display = DEMO ? 'inline-block' : 'none';
+  try { await loadChartJs(); } catch (e) { $('statChips').textContent = '그래프 도구를 못 불러왔어요 (인터넷 확인)'; return; }
+  drawHist();
+}
+function windowSessions(ev) {
+  const out = []; let start = null;
+  ev.forEach(([t, v]) => {
+    const ms = t * 1000;
+    if (v === 1 && start === null) start = ms;
+    else if (v === 0 && start !== null) { out.push([start, ms]); start = null; }
+  });
+  if (start !== null) out.push([start, Date.now()]);
+  return out;
+}
+function drawHist() {
+  if (!window.Chart) return;
+  const now = Date.now(), today = dayStart(now);
+  const days = [...Array(7)].map((_, i) => today - (6 - i) * DAY);
+  const wins = windowSessions(state.hist.window);
+  const trashEv = state.hist.trash;
+
+  // ① 하루별 창문 열린 분
+  const openMin = days.map((d0) => Math.round(wins.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, d0 + DAY) - Math.max(a, d0)), 0) / 60000));
+  // ② 시간대별 여는 횟수 (최근 14일)
+  const hours = Array(24).fill(0);
+  wins.filter(([a]) => a >= today - 13 * DAY).forEach(([a]) => { hours[new Date(a).getHours()]++; });
+  // ③ 쓰레기 % 변화
+  const tpts = []; trashEv.forEach((e) => { if (e[1] === 'o') tpts.push([e[0] * 1000, e[2]]); else if (e[1] === 'e') tpts.push([e[0] * 1000, 0]); });
+  const tlast = tpts.slice(-40);
+  // ④ 하루별 뚜껑 연 횟수
+  const lidDay = days.map((d0) => trashEv.filter((e) => e[1] === 'o' && e[0] * 1000 >= d0 && e[0] * 1000 < d0 + DAY).length);
+
+  // 요약 숫자
+  const todayWins = wins.filter(([a]) => a >= today);
+  const peakHour = hours.indexOf(Math.max(...hours));
+  const empties = trashEv.filter((e) => e[1] === 'e').map((e) => e[0] * 1000);
+  const gaps = empties.slice(1).map((t, i) => t - empties[i]);
+  const avgGap = gaps.length ? (gaps.reduce((a, b) => a + b, 0) / gaps.length / DAY) : null;
+  const weekAvg = Math.round(openMin.reduce((a, b) => a + b, 0) / 7);
+  const chip = (t, v) => `<div class="chip"><span class="hint">${t}</span><b>${v}</b></div>`;
+  $('statChips').innerHTML =
+    chip('오늘 창문 연 횟수', todayWins.length + '번') +
+    chip('오늘 창문 열린 시간', openMin[6] + '분') +
+    chip('하루 평균 환기 (7일)', weekAvg + '분') +
+    chip('주로 여는 시간대', Math.max(...hours) ? `${peakHour}시~${peakHour + 1}시` : '-') +
+    chip('오늘 쓰레기통 연 횟수', lidDay[6] + '번') +
+    chip('쓰레기 비우는 주기', avgGap ? avgGap.toFixed(1) + '일마다' : (empties.length ? '마지막 ' + dayLabel(empties[empties.length - 1]) : '-'));
+
+  charts.forEach((c) => c.destroy()); charts = [];
+  Chart.defaults.color = '#c9c5bc'; Chart.defaults.borderColor = '#3a3d44';
+  const opts = (y) => ({ responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
+    scales: { y: { beginAtZero: true, title: { display: true, text: y } } } });
+  charts.push(new Chart($('cWinDay'), { type: 'bar', data: { labels: days.map(dayLabel), datasets: [{ data: openMin, backgroundColor: '#e0645a' }] }, options: opts('분') }));
+  charts.push(new Chart($('cWinHour'), { type: 'bar', data: { labels: hours.map((_, h) => h + '시'), datasets: [{ data: hours, backgroundColor: '#6c9ee0' }] }, options: opts('번') }));
+  const to = opts('%'); to.scales.y.max = 100;
+  charts.push(new Chart($('cTrash'), { type: 'line', data: { labels: tlast.map(([t]) => `${new Date(t).getMonth() + 1}/${new Date(t).getDate()} ${hm(t)}`),
+    datasets: [{ data: tlast.map((p) => p[1]), borderColor: '#5fbf7f', backgroundColor: 'rgba(95,191,127,.2)', fill: true, stepped: true, pointRadius: 3 }] }, options: to }));
+  charts.push(new Chart($('cLid'), { type: 'bar', data: { labels: days.map(dayLabel), datasets: [{ data: lidDay, backgroundColor: '#e8b84a' }] }, options: opts('번') }));
+}
+
+/* ===============================
+   4-2. 체험 모드 (?demo=1): 보드·브로커 없이 기록·알림·그래프를 볼 수 있게 예시 데이터를 넣음
+   =============================== */
+function startDemo() {
+  myId = $('idInput').value.trim() || '0415';
+  setConn('체험 모드 (예시 데이터)', 'warn');
+  const now = Math.floor(Date.now() / 1000), d0 = Math.floor(dayStart(Date.now()) / 1000);
+  const w = [], t = [];
+  let pct = 0;
+  for (let day = 6; day >= 0; day--) {
+    const base0 = d0 - day * 86400;
+    [[8, 20, 25], [13, 5, 15], [22, 40, 30]].forEach(([h, m, dur], i) => {
+      if ((day + i) % 4 === 3) return;               // 가끔 건너뜀
+      const s = base0 + h * 3600 + m * 60 + ((day * 7) % 20) * 60;
+      if (s + dur * 60 < now) { w.push([s, 1], [s + dur * 60, 0]); }
+    });
+    [9, 12, 15, 19, 23].forEach((h, i) => {
+      if ((day + i) % 3 === 0) return;
+      const s = base0 + h * 3600 + 600;
+      if (s > now) return;
+      pct = Math.min(100, pct + 9 + ((day * 3 + i * 5) % 10));
+      t.push([s, 'o', pct, Math.round(80 - pct * 0.55)]);
+      if (pct >= 80) { t.push([s + 3600, 'e']); pct = 0; }
+    });
+  }
+  handle(base() + '/history/window', { ev: w });
+  handle(base() + '/history/trash', { ev: t });
+  const lastO = t.filter((e) => e[1] === 'o').pop();
+  handle(base() + '/status/window', { state: 'online' });
+  handle(base() + '/status/trash', { state: 'online' });
+  handle(base() + '/sensor/window', { window: 0, t: Date.now() });
+  handle(base() + '/sensor/trash', { trash: pct, last_open: lastO ? lastO[0] : null, oldest: pct ? now - 26 * 3600 : null, calibrated: true, t: Date.now() });
+}
+
+if (DEMO) startDemo();
+else if ($('idInput').value) connect();
 update();
-setInterval(renderPanel, 10000);   // "n분째"·센서 상태 갱신
+setInterval(renderPanel, 10000);   // "n분째"·센서 상태·알림 갱신
 
 /* ===============================
    5. 매 프레임 그리기 (창짝은 부드럽게 기울어짐)
@@ -545,7 +842,7 @@ addEventListener('resize', fit);
 fit();
 
 // 확인용 (콘솔에서 직접 테스트할 때)
-window.twin = { onWindow, onTrash, state, camera, controls };
+window.twin = { onWindow, onTrash, state, camera, controls, handle, openHist };
 </script>
 </body>
 </html>
