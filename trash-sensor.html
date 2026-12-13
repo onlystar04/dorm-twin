@@ -40,6 +40,8 @@
 </style>
 </head>
 <body>
+<div id="blackout" style="position:fixed;inset:0;top:0;left:0;right:0;bottom:0;background:#000;z-index:20;display:none;align-items:flex-end;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none">
+  <span id="boHint" style="color:#1a1a1a;font-size:13px;margin-bottom:30px">3초 길게 누르면 원래 화면</span></div>
 <div id="tapCover"><b>화면을 한 번 탭해 주세요</b>
   <span>탭하면 이 페이지가 켜져 있는 동안<br>화면이 꺼지지 않아요.</span></div>
 <main>
@@ -54,6 +56,8 @@
     <div class="row"><span>가득 확인</span><span id="voteTxt">-</span></div>
     <div class="row"><span>쓰레기 넣은 지</span><span id="oldTxt">-</span></div>
     <button id="btnEmpty">비웠어요 (수동)</button>
+    <button id="btnBlack" class="primary">검은 화면 모드 (터치 잠금)</button>
+    <div class="hint">화면은 켜진 채로 까맣게 돼요 (센서는 계속 작동). 쓰레기 버릴 때 손이 닿아도 아무것도 안 눌려요. <b>3초 길게 누르면</b> 돌아와요.</div>
   </div>
 
   <div class="card" id="startBox">
@@ -409,6 +413,18 @@ $('tapCover').addEventListener('click', wake);
 wake();
 connect();
 showSamples(); showCalib(); render();
+/* ---------- 검은 화면 모드 ---------- */
+(function () {
+  const bo = $('blackout'); let t = null;
+  const show = () => { bo.style.display = 'flex'; try { save('trashp_black', '1'); } catch (e) {} };
+  const hide = () => { bo.style.display = 'none'; save('trashp_black', ''); };
+  $('btnBlack').onclick = (e) => { e.stopPropagation(); wake(); show(); };
+  const down = (e) => { e.preventDefault(); clearTimeout(t); $('boHint').style.color = '#555'; t = setTimeout(hide, 3000); };
+  const up = (e) => { e.preventDefault(); clearTimeout(t); $('boHint').style.color = '#1a1a1a'; };
+  bo.addEventListener('touchstart', down, { passive: false }); bo.addEventListener('touchend', up, { passive: false });
+  bo.addEventListener('touchcancel', up); bo.addEventListener('mousedown', down); bo.addEventListener('mouseup', up);
+  if (load('trashp_black')) show();          // 새로고침해도 검은 화면 유지
+})();
 window.trashSensor = { onMotion, st: () => st, calib: () => calib, hist: () => hist };   // 테스트용
 </script>
 </body>
