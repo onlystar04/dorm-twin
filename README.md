@@ -10,7 +10,7 @@
 | 체험 모드 (보드·브로커 없이) | https://onlystar04.github.io/dorm-twin/?id=0415&demo=1 |
 | 쓰레기통 공기계 센서 페이지 | https://onlystar04.github.io/dorm-twin/trash-sensor.html?id=0415 |
 | ESP32 발행기 소스 | [esp32/](esp32/) (시작 파일 [esp32/main.py](esp32/main.py)) |
-| 시연 영상 | [시연 영상 링크] |
+| 시연 영상 | https://drive.google.com/drive/folders/1x54ToFbMz0_KsmiF1BbGI0npoJfNkrxV?usp=drive_link |
 
 ---
 
